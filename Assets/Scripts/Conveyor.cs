@@ -11,37 +11,49 @@ public sealed class Conveyor : MonoBehaviour
     [SerializeField, Min(0.05f)] private float speed = 0.85f;
     [SerializeField, Min(0f)] private float interval = 0.75f;
     [SerializeField, Min(0f)] private float recycleDelay = 5f;
+    [SerializeField] private Transform workArea;
 
     private sealed class Slot
     {
         public XRGrabInteractable grab;
         public Rigidbody body;
-        public float returnAt;
+        public BoxCollider box;
+        public float returnAt = float.PositiveInfinity;
     }
 
     private Slot[] pool;
     private Slot current;
+    private Slot onBench;
     private int next;
     private float readyAt;
+    private bool released;
+
+    public XRGrabInteractable Workpiece => onBench?.grab;
+    public XRGrabInteractable WaitingItem => current != null && current.grab.enabled ? current.grab : null;
 
     private void Awake()
     {
-        if (!entrance || !pickup || prefabs == null || prefabs.Length == 0 ||
-            System.Array.Exists(prefabs, prefab => !prefab || !prefab.GetComponent<Rigidbody>()))
+        if (!entrance || !pickup || !workArea || prefabs == null || prefabs.Length == 0 ||
+            System.Array.Exists(prefabs, p => !p || !p.GetComponent<BoxCollider>() || !p.GetComponent<Rigidbody>()))
         {
-            Debug.LogError("Configure the conveyor anchors and grabbable prefabs.", this);
+            Debug.LogError("Configure the conveyor anchors, work area and equipment prefabs.", this);
             enabled = false;
             return;
         }
 
-        // One reusable instance per entry. Busy slots are skipped until returned.
         pool = new Slot[prefabs.Length];
         for (int i = 0; i < pool.Length; i++)
         {
             var grab = Instantiate(prefabs[i], transform);
             grab.gameObject.SetActive(false);
             grab.selectEntered.AddListener(OnGrabbed);
-            pool[i] = new Slot { grab = grab, body = grab.GetComponent<Rigidbody>() };
+            grab.selectExited.AddListener(OnReleased);
+            pool[i] = new Slot
+            {
+                grab = grab,
+                body = grab.GetComponent<Rigidbody>(),
+                box = grab.GetComponent<BoxCollider>()
+            };
         }
     }
 
@@ -51,60 +63,92 @@ public sealed class Conveyor : MonoBehaviour
             StartCoroutine(Feed());
     }
 
-    private void OnDisable()
-    {
-        StopAllCoroutines();
-    }
+    private void OnDisable() => StopAllCoroutines();
 
     private IEnumerator Feed()
     {
         var tick = new WaitForSeconds(0.1f);
         while (true)
         {
-            bool occupied = false;
             foreach (var slot in pool)
             {
-                if (!slot.grab.gameObject.activeSelf)
+                if (!slot.grab.gameObject.activeSelf || slot.grab.isSelected || slot == onBench)
                     continue;
 
-                bool atStation = IsAtStation(slot.body.position);
                 if (slot == current)
-                    continue;
-
-                occupied |= atStation;
-                if (slot.grab.isSelected || atStation)
-                    slot.returnAt = float.PositiveInfinity;
-                else if (float.IsPositiveInfinity(slot.returnAt))
-                    slot.returnAt = Time.time + recycleDelay;
+                {
+                    if (slot.grab.enabled && !released && !AtPickup(slot.body.position))
+                        Place(slot, pickup);
+                }
                 else if (Time.time >= slot.returnAt)
                     ReturnToPool(slot.grab);
             }
 
-            if (current == null && !occupied && Time.time >= readyAt)
+            if (current == null && Time.time >= readyAt)
                 Dispatch();
 
             yield return tick;
         }
     }
 
-    private void OnGrabbed(SelectEnterEventArgs args)
+    private bool AtPickup(Vector3 position)
     {
-        foreach (var slot in pool)
-            if (ReferenceEquals(args.interactableObject, slot.grab))
-                slot.returnAt = float.PositiveInfinity;
-
-        if (current == null || !ReferenceEquals(args.interactableObject, current.grab))
-            return;
-
-        current = null;
-        readyAt = Time.time + interval;
+        var offset = pickup.InverseTransformPoint(position);
+        return Mathf.Abs(offset.x) < .36f && Mathf.Abs(offset.z) < .35f &&
+               offset.y > -.12f && offset.y < .55f;
     }
 
-    private bool IsAtStation(Vector3 position)
+    private void OnGrabbed(SelectEnterEventArgs args)
     {
-        Vector3 offset = pickup.InverseTransformPoint(position);
-        return Mathf.Abs(offset.x) < 0.36f && Mathf.Abs(offset.z) < 0.35f &&
-               offset.y > -0.12f && offset.y < 0.55f;
+        if (onBench != null && ReferenceEquals(args.interactableObject, onBench.grab))
+            onBench.body.constraints = RigidbodyConstraints.None;
+    }
+
+    private void OnReleased(SelectExitEventArgs args)
+    {
+        foreach (var slot in pool)
+        {
+            if (!ReferenceEquals(args.interactableObject, slot.grab))
+                continue;
+
+            slot.returnAt = Time.time + recycleDelay;
+            if (slot == current)
+                released = !args.isCanceled;
+            else if (slot == onBench)
+            {
+                if (OverBench(slot))
+                    SecureOnBench(slot);
+                else
+                    onBench = null;
+            }
+            return;
+        }
+    }
+
+    private bool OverBench(Slot slot)
+    {
+        var offset = workArea.InverseTransformPoint(slot.box.bounds.center);
+        return Mathf.Abs(offset.x) <= .34f && Mathf.Abs(offset.z) <= .38f &&
+               offset.y >= -.08f && offset.y <= .45f;
+    }
+
+    private void SecureOnBench(Slot slot)
+    {
+        Place(slot, workArea);
+        slot.body.constraints = RigidbodyConstraints.FreezeAll;
+        onBench = slot;
+    }
+
+    private static void Place(Slot slot, Transform anchor)
+    {
+        slot.body.linearVelocity = Vector3.zero;
+        slot.body.angularVelocity = Vector3.zero;
+        // XRI restores the original parent on release. Update both poses before physics runs.
+        slot.body.transform.SetPositionAndRotation(anchor.position, anchor.rotation);
+        slot.body.position = anchor.position;
+        slot.body.rotation = anchor.rotation;
+        Physics.SyncTransforms();
+        slot.returnAt = float.PositiveInfinity;
     }
 
     private void Dispatch()
@@ -117,6 +161,7 @@ public sealed class Conveyor : MonoBehaviour
                 continue;
 
             current = slot;
+            released = false;
             slot.returnAt = float.PositiveInfinity;
             slot.body.isKinematic = true;
             slot.body.useGravity = false;
@@ -132,26 +177,33 @@ public sealed class Conveyor : MonoBehaviour
         if (current == null)
             return;
 
-        var body = current.body;
         if (current.grab.enabled)
         {
-            if (!IsAtStation(body.position))
+            if (!released || current.grab.isSelected)
+                return;
+
+            released = false;
+            if (onBench == null && OverBench(current))
+            {
+                SecureOnBench(current);
                 current = null;
+                readyAt = Time.time + interval;
+            }
+            else
+                Place(current, pickup);
             return;
         }
 
-        // Let the last physics step finish before giving control to XR.
-        var target = pickup.position;
-        if (body.position != target)
+        var body = current.body;
+        if (body.position != pickup.position)
         {
-            body.MovePosition(Vector3.MoveTowards(body.position, target, speed * Time.fixedDeltaTime));
+            body.MovePosition(Vector3.MoveTowards(body.position, pickup.position, speed * Time.fixedDeltaTime));
             return;
         }
 
         body.isKinematic = false;
         body.useGravity = true;
-        body.linearVelocity = Vector3.zero;
-        body.angularVelocity = Vector3.zero;
+        Place(current, pickup);
         current.grab.enabled = true;
     }
 
@@ -167,6 +219,11 @@ public sealed class Conveyor : MonoBehaviour
 
             if (slot == current)
                 current = null;
+            if (slot == onBench)
+            {
+                slot.body.constraints = RigidbodyConstraints.None;
+                onBench = null;
+            }
             item.gameObject.SetActive(false);
             item.transform.SetParent(transform, false);
             return true;
