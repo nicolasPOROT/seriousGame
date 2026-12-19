@@ -159,7 +159,7 @@ MonoBehaviour:
   lateLatchingDebug: 0
   optimizeMultiviewRenderRegions: 0
   m_multiviewRenderRegionsOptimizationMode: 0
-  m_hasMigratedMultiviewRenderRegions: 0
+  m_hasMigratedMultiviewRenderRegions: 1
   spacewarpMotionVectorTextureFormat: 0
 --- !u!114 &-6850322480108291234
 MonoBehaviour:
@@ -788,25 +788,25 @@ MonoBehaviour:
   m_Name: Android
   m_EditorClassIdentifier: Unity.XR.OpenXR::UnityEngine.XR.OpenXR.OpenXRSettings
   features:
-  - {fileID: -7758882192065258675}
-  - {fileID: -3803482959619939207}
-  - {fileID: 2890313019926128256}
-  - {fileID: -7069478834774174322}
-  - {fileID: -8089572801522408958}
-  - {fileID: -390918585021086482}
-  - {fileID: 9099757150472328536}
-  - {fileID: 3105884043047654650}
-  - {fileID: 2599575717150105319}
-  - {fileID: 4758371725998520065}
-  - {fileID: 5374993707787571934}
   - {fileID: -6850322480108291234}
+  - {fileID: 7245598747142367247}
+  - {fileID: -8089572801522408958}
+  - {fileID: 5374993707787571934}
+  - {fileID: 2599575717150105319}
+  - {fileID: 6621199784926987442}
+  - {fileID: 2514964010204963753}
   - {fileID: -1997324765121426493}
   - {fileID: 6873932005120615995}
-  - {fileID: 8366403960172936675}
-  - {fileID: 2514964010204963753}
-  - {fileID: 6621199784926987442}
+  - {fileID: -7069478834774174322}
   - {fileID: -6010830131739697888}
-  - {fileID: 7245598747142367247}
+  - {fileID: 4758371725998520065}
+  - {fileID: 3105884043047654650}
+  - {fileID: 2890313019926128256}
+  - {fileID: -3803482959619939207}
+  - {fileID: 9099757150472328536}
+  - {fileID: -390918585021086482}
+  - {fileID: -7758882192065258675}
+  - {fileID: 8366403960172936675}
   customLoaderName: 
   m_renderMode: 1
   m_latencyOptimization: 0
@@ -819,7 +819,7 @@ MonoBehaviour:
   m_symmetricProjection: 0
   m_optimizeMultiviewRenderRegions: 0
   m_multiviewRenderRegionsOptimizationMode: 0
-  m_hasMigratedMultiviewRenderRegionSetting: 0
+  m_hasMigratedMultiviewRenderRegionSetting: 1
   m_foveatedRenderingApi: 0
   m_useOpenXRPredictedTime: 0
 --- !u!114 &5195032738095067285
