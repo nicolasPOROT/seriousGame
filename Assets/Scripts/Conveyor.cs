@@ -12,6 +12,7 @@ public sealed class Conveyor : MonoBehaviour
     [SerializeField, Min(0f)] private float interval = 0.75f;
     [SerializeField, Min(0f)] private float recycleDelay = 5f;
     [SerializeField] private Transform workArea;
+    public DismantlingStation Station { get; private set; }
 
     private sealed class Slot
     {
@@ -41,6 +42,7 @@ public sealed class Conveyor : MonoBehaviour
             return;
         }
 
+        Station = workArea.GetComponent<DismantlingStation>();
         pool = new Slot[prefabs.Length];
         for (int i = 0; i < pool.Length; i++)
         {
@@ -137,6 +139,8 @@ public sealed class Conveyor : MonoBehaviour
         Place(slot, workArea);
         slot.body.constraints = RigidbodyConstraints.FreezeAll;
         onBench = slot;
+        if (Station)
+            Station.Begin(slot.grab);
     }
 
     private static void Place(Slot slot, Transform anchor)
@@ -221,6 +225,8 @@ public sealed class Conveyor : MonoBehaviour
                 current = null;
             if (slot == onBench)
             {
+                if (Station && !Station.ResetEquipment(item))
+                    return false;
                 slot.body.constraints = RigidbodyConstraints.None;
                 onBench = null;
             }

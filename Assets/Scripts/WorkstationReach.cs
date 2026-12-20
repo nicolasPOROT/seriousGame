@@ -31,6 +31,8 @@ public sealed class WorkstationReach : XRBaseTargetFilter
         Vector3 direction = hand.parent.forward;
         float best = .9659f; // 15 degrees around the controller axis.
         XRGrabInteractable candidate = null;
+        if (conveyor.Station)
+            Consider(conveyor.Station.NextPart, origin, direction, ref best, ref candidate);
         Consider(conveyor.WaitingItem, origin, direction, ref best, ref candidate);
         Consider(conveyor.Workpiece, origin, direction, ref best, ref candidate);
         Consider(screwdriver, origin, direction, ref best, ref candidate);
