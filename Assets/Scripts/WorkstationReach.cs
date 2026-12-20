@@ -9,6 +9,7 @@ public sealed class WorkstationReach : XRBaseTargetFilter
 {
     [SerializeField] private Conveyor conveyor;
     [SerializeField] private XRGrabInteractable screwdriver;
+    [SerializeField] private ProtectiveEquipment equipment;
     [SerializeField, Min(0f)] private float range = 2.2f;
 
     public override void Process(IXRInteractor interactor, List<IXRInteractable> targets, List<IXRInteractable> results)
@@ -30,7 +31,7 @@ public sealed class WorkstationReach : XRBaseTargetFilter
 
         Vector3 direction = hand.parent.forward;
         float best = .9659f; // 15 degrees around the controller axis.
-        XRGrabInteractable candidate = null;
+        XRBaseInteractable candidate = null;
         if (conveyor.Station)
         {
             Consider(conveyor.Station.NextPart, origin, direction, ref best, ref candidate);
@@ -40,12 +41,17 @@ public sealed class WorkstationReach : XRBaseTargetFilter
         Consider(conveyor.WaitingItem, origin, direction, ref best, ref candidate);
         Consider(conveyor.Workpiece, origin, direction, ref best, ref candidate);
         Consider(screwdriver, origin, direction, ref best, ref candidate);
+        if (equipment)
+        {
+            Consider(equipment.Gloves, origin, direction, ref best, ref candidate);
+            Consider(equipment.Helmet, origin, direction, ref best, ref candidate);
+        }
         if (candidate)
             results.Add(candidate);
     }
 
-    private void Consider(XRGrabInteractable item, Vector3 origin, Vector3 direction,
-        ref float best, ref XRGrabInteractable candidate)
+    private void Consider(XRBaseInteractable item, Vector3 origin, Vector3 direction,
+        ref float best, ref XRBaseInteractable candidate)
     {
         if (!item || !item.isActiveAndEnabled || item.isSelected || item.colliders.Count == 0)
             return;
