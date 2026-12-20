@@ -12,6 +12,7 @@ public sealed class DismantlingStation : MonoBehaviour
     [SerializeField] private Transform[] screws;
     [SerializeField] private Transform pointer;
     [SerializeField] private TextMesh instructions;
+    [SerializeField] private SortingBin[] bins;
     [SerializeField, Min(.1f)] private float unscrewTime = .65f;
 
     private sealed class Part
@@ -22,6 +23,9 @@ public sealed class DismantlingStation : MonoBehaviour
         public Vector3 localPosition;
         public Quaternion localRotation;
         public string label;
+        public SortingBin.Category category;
+        public bool sorted;
+        public SortingBin pending;
     }
 
     private sealed class Assembly
@@ -36,6 +40,7 @@ public sealed class DismantlingStation : MonoBehaviour
     private readonly Dictionary<XRGrabInteractable, Assembly> assemblies = new();
     private Assembly active;
     private int removed;
+    private int sorted;
     private int remaining;
     private int target = -1;
     private float progress;
@@ -48,6 +53,8 @@ public sealed class DismantlingStation : MonoBehaviour
         ? active.parts[removed].grab : null;
     public bool Complete => active != null && removed == active.parts.Length;
     public int ScrewsLeft => remaining;
+    public int DetachedCount => active == null ? 0 : removed;
+    public XRGrabInteractable DetachedPart(int index) => active.parts[index].grab;
 
     private void Awake()
     {
@@ -164,6 +171,7 @@ public sealed class DismantlingStation : MonoBehaviour
             assembly.parts[i] = new Part
             {
                 grab = grab, box = box, body = body, label = Label(mesh.name),
+                category = SortingBin.ForPart(mesh.name),
                 localPosition = t.localPosition, localRotation = t.localRotation
             };
         }
@@ -191,6 +199,7 @@ public sealed class DismantlingStation : MonoBehaviour
         Physics.SyncTransforms();
 
         removed = 0;
+        sorted = 0;
         remaining = active.fasteners;
         target = -1;
         progress = 0;
@@ -239,7 +248,7 @@ public sealed class DismantlingStation : MonoBehaviour
         if (active == null)
             return;
 
-        if (Complete)
+        if (sorted == active.parts.Length)
         {
             if (Time.time >= finishedAt)
                 conveyor.ReturnToPool(active.root);
@@ -247,6 +256,8 @@ public sealed class DismantlingStation : MonoBehaviour
         }
         if (remaining > 0)
             DriveScrew();
+        for (int i = 0; i < removed; i++)
+            CheckDeposit(active.parts[i]);
     }
 
     private void DriveScrew()
@@ -318,10 +329,7 @@ public sealed class DismantlingStation : MonoBehaviour
         removed++;
         pointer.gameObject.SetActive(false);
         if (Complete)
-        {
-            finishedAt = Time.time + 5;
-            instructions.text = "DÉMONTAGE TERMINÉ\nLibérez la dernière pièce";
-        }
+            ShowSorting();
         else
             PresentPart();
     }
@@ -331,39 +339,89 @@ public sealed class DismantlingStation : MonoBehaviour
         if (active == null)
             return;
 
-        foreach (var part in active.parts)
+        for (int i = 0; i < removed; i++)
         {
+            var part = active.parts[i];
             if (!ReferenceEquals(part.grab, args.interactableObject))
                 continue;
-            part.body.isKinematic = false;
-            part.body.useGravity = true;
-            if (Complete)
-            {
-                instructions.text = "DÉMONTAGE TERMINÉ\nRetour des pièces dans le stock";
-                finishedAt = Time.time + 5;
-            }
+            // Defer hiding or moving the part until XRI has finished releasing it.
+            part.pending = args.isCanceled ? null :
+                SortingBin.Target(bins, part.box.bounds.center, args.interactorObject.transform);
+            part.body.isKinematic = part.pending != null;
+            part.body.useGravity = !part.pending;
             break;
         }
+    }
+
+    private void CheckDeposit(Part part)
+    {
+        if (part.sorted)
+            return;
+        if (part.grab.isSelected)
+        {
+            part.pending = null;
+            SortingBin.Target(bins, part.box.bounds.center,
+                part.grab.firstInteractorSelecting.transform)?.Highlight();
+            return;
+        }
+
+        var bin = part.pending;
+        part.pending = null;
+        if (bin)
+        {
+            if (bin.Deposit(part.category))
+            {
+                part.sorted = true;
+                part.grab.gameObject.SetActive(false);
+                sorted++;
+                if (Complete)
+                    ShowSorting();
+            }
+            else
+                // Keep the rejected part within reach of the same controller.
+                Park(part, bin.transform.position + Vector3.up * .18f);
+        }
+        else if (part.box.bounds.center.y < .35f)
+            Park(part, transform.position - transform.forward * .25f + Vector3.up * .25f);
+    }
+
+    private static void Park(Part part, Vector3 center)
+    {
+        part.body.isKinematic = true;
+        part.body.useGravity = false;
+        part.body.position += center - part.box.bounds.center;
+    }
+
+    private void ShowSorting()
+    {
+        if (sorted == active.parts.Length)
+        {
+            instructions.text = "TRI TERMINÉ\nToutes les pièces sont triées";
+            finishedAt = Time.time + 1.2f;
+        }
+        else
+            instructions.text = $"TRI   {sorted} / {active.parts.Length}\nVisez un bac et relâchez le Grip";
     }
 
     public bool ResetEquipment(XRGrabInteractable root)
     {
         if (active == null || root != active.root)
             return true;
-        foreach (var part in active.parts)
-            if (part.grab.isSelected)
-                return false;
+        if (sorted != active.parts.Length)
+            return false;
 
         var model = root.transform.GetChild(0);
         foreach (var part in active.parts)
         {
             part.grab.enabled = false;
+            part.sorted = false;
             part.box.enabled = false;
             part.body.isKinematic = true;
             part.body.useGravity = false;
             var t = part.grab.transform;
             t.SetParent(model, false);
             t.SetLocalPositionAndRotation(part.localPosition, part.localRotation);
+            t.gameObject.SetActive(true);
         }
         active.box.enabled = true;
         active = null;
