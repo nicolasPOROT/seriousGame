@@ -3,13 +3,14 @@ using UnityEngine;
 [RequireComponent(typeof(BoxCollider), typeof(AudioSource), typeof(Light))]
 public sealed class SortingBin : MonoBehaviour
 {
-    public enum Category { Electronics, Battery, Display, Storage }
+    public enum Category { Electronics, Battery, Display, Storage, Boards, Cables }
 
     [SerializeField] private Category category;
     [SerializeField] private AudioClip success;
     [SerializeField] private AudioClip error;
     [SerializeField] private LineRenderer rim;
     [SerializeField] private LineRenderer beam;
+    [SerializeField] private BoxCollider aimZone;
 
     private BoxCollider opening;
     private AudioSource speaker;
@@ -32,6 +33,13 @@ public sealed class SortingBin : MonoBehaviour
         "PC_Batterie_Li_ion" => Category.Battery,
         "PC_Dalle_LCD" or "MON_Dalle_LCD" => Category.Display,
         "PC_SSD_M2" or "UC_Disque_SATA" or "HDD_Plateau" => Category.Storage,
+        "HDD_Carte_controleur" or "MON_Carte_video" or "PC_Carte_mere" or
+        "UC_Carte_graphique" or "UC_Carte_mere" or "UC_Processeur" or
+        "PC_RAM" or "UC_RAM_1" or "UC_RAM_2" or "HDD_Tete_lecture" or
+        "PC_Clavier_et_pave_tactile" => Category.Boards,
+        "USB_Attache" or "USB_A_Connecteur" or "USB_A_Embout" or
+        "USB_C_Connecteur" or "USB_C_Embout" or "USB_Gaine" or
+        "UC_Faisceau" or "UC_Connectique" => Category.Cables,
         _ => Category.Electronics
     };
 
@@ -51,8 +59,9 @@ public sealed class SortingBin : MonoBehaviour
                 return bin;
 
             // Seated reach: aiming at the front pictogram also selects the bin.
-            var front = new Bounds(bin.transform.position - Vector3.up * .32f,
-                new Vector3(zone.size.x, .85f, zone.size.z));
+            var front = bin.aimZone ? bin.aimZone.bounds :
+                new Bounds(bin.transform.position - Vector3.up * .32f,
+                    new Vector3(zone.size.x, .85f, zone.size.z));
             if (front.IntersectRay(ray, out float distance) && distance < nearest)
             {
                 aimed = bin;
